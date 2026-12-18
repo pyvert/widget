@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Calendrier — Semaine à venir</title>
+  <style>
+    :root {
+      --glass-blur: 28px;
+      --glass-bg-opacity: 0.10;
+      --glass-border-opacity: 0.24;
+      --accent-blue: #4ea8ff;
+      --text-primary: rgba(255, 255, 255, 0.96);
+      --text-secondary: rgba(255, 255, 255, 0.68);
+      --text-muted: rgba(255, 255, 255, 0.45);
+      --divider-color: rgba(255, 255, 255, 0.14);
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      overflow-x: hidden;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      position: relative;
+      background-color: #0b1628;
+      transition: background 0.5s ease;
+    }
+
+    /* Fond d'écran ambiant flouté iOS */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      overflow: hidden;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+    }
+
+    .ambient-bg::before,
+    .ambient-bg::after {
+      content: "";
+      position: absolute;
+      inset: -15%;
+      transition: background 0.6s ease;
+    }
+
+    /* Thème 1 : Aurore (par défaut) */
+    body[data-theme="aurore"] {
+      background-color: #0c172a;
+    }
+    body[data-theme="aurore"] .ambient-bg::before {
+      background:
+        radial-gradient(ellipse 65% 55% at 15% 18%, rgba(28, 66, 118, 0.92), transparent 65%),
+        radial-gradient(ellipse 55% 45% at 86% 22%, rgba(74, 86, 134, 0.78), transparent 65%),
+        radial-gradient(ellipse 60% 42% at 62% 58%, rgba(209, 152, 138, 0.68), transparent 60%),
+        radial-gradient(ellipse 55% 48% at 24% 72%, rgba(118, 86, 128, 0.65), transparent 62%),
+        radial-gradient(ellipse 75% 50% at 75% 92%, rgba(18, 36, 62, 0.95), transparent 68%),
+        linear-gradient(155deg, #0b1526 0%, #1c2c47 48%, #10192b 100%);
+      filter: blur(22px);
+    }
+    body[data-theme="aurore"] .ambient-bg::after {
+      background:
+        radial-gradient(circle 340px at 70% 56%, rgba(235, 178, 156, 0.25), transparent 70%),
+        radial-gradient(circle 280px at 26% 64%, rgba(138, 108, 168, 0.22), transparent 70%);
+    }
+
+    /* Thème 2 : Nuit profonde */
+    body[data-theme="nuit"] {
+      background-color: #070d19;
+    }
+    body[data-theme="nuit"] .ambient-bg::before {
+      background:
+        radial-gradient(ellipse 65% 55% at 20% 20%, rgba(22, 54, 108, 0.9), transparent 65%),
+        radial-gradient(ellipse 60% 50% at 82% 75%, rgba(36, 78, 132, 0.55), transparent 65%),
+        radial-gradient(ellipse 50% 40% at 50% 50%, rgba(44, 58, 98, 0.45), transparent 60%),
+        linear-gradient(160deg, #050a14 0%, #0d1a30 50%, #070c18 100%);
+      filter: blur(20px);
+    }
+
+    /* Thème 3 : Noir / Bordeaux */
+    body[data-theme="bordeaux"] {
+      background-color: #0e090c;
+    }
+    body[data-theme="bordeaux"] .ambient-bg::before {
+      background:
+        radial-gradient(ellipse 65% 55% at 75% 25%, rgba(110, 34, 56, 0.65), transparent 65%),
+        radial-gradient(ellipse 60% 50% at 25% 75%, rgba(72, 22, 42, 0.72), transparent 65%),
+        radial-gradient(ellipse 45% 40% at 52% 48%, rgba(154, 72, 82, 0.28), transparent 60%),
+        linear-gradient(155deg, #090608 0%, #1d0d14 55%, #0c070a 100%);
+      filter: blur(22px);
+    }
+
+    /* Thème 4 : Transparent (pour intégration iframe / bureau / Notion) */
+    body[data-theme="transparent"] {
+      background: transparent !important;
+    }
+    body[data-theme="transparent"] .ambient-bg {
+      opacity: 0;
+    }
+
+    /* Bouton discret Réglages (roue dentée fine SVG) */
+    .settings-trigger {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 40;
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(18px) saturate(130%);
+      -webkit-backdrop-filter: blur(18px) saturate(130%);
+      color: rgba(255, 255, 255, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      opacity: 0.45;
+    }
+
+    .settings-trigger:hover,
+    .settings-trigger:focus-visible,
+    .settings-trigger.active {
+      opacity: 1;
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.34);
+      transform: scale(1.04);
+      outline: none;
+    }
+
+    .settings-trigger svg {
+      width: 18px;
+      height: 18px;
+      transition: transform 0.35s ease;
+    }
+
+    .settings-trigger:hover svg {
+      transform: rotate(30deg);
+    }
+
+    /* Conteneur principal du Widget */
+    .widget-wrapper {
+      width: 100%;
+      max-width: 560px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Carte Glassmorphism */
+    .calendar-card {
+      width: 100%;
+      border-radius: 38px;
+      padding: 28px 30px 22px;
+      background: rgba(255, 255, 255, var(--glass-bg-opacity));
+      backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+      -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+      border: 1px solid rgba(255, 255, 255, var(--glass-border-opacity));
+      box-shadow:
+        0 28px 60px rgba(0, 0, 0, 0.34),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      transition: background 0.25s ease, backdrop-filter 0.25s ease, border-color 0.25s ease;
+    }
+
+    /* En-tête */
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--divider-color);
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    /* Icône calendrier iOS minimaliste */
+    .ios-cal-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.96);
+      overflow: hidden;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+
+    .ios-cal-icon-top {
+      height: 11px;
+      background: #ff453a;
+      width: 100%;
+    }
+
+    .ios-cal-icon-day {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #1c1c1e;
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1;
+      letter-spacing: -0.02em;
+    }
+
+    .header-titles {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .header-eyebrow {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.62);
+    }
+
+    .header-title {
+      font-size: 21px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+      line-height: 1.15;
+    }
+
+    .header-date {
+      font-size: 15px;
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.72);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Liste des 7 jours */
+    .days-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .day-row {
+      display: grid;
+      grid-template-columns: 152px 1fr;
+      align-items: center;
+      min-height: 64px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--divider-color);
+      gap: 12px;
+    }
+
+    .day-row:last-child {
+      border-bottom: none;
+      padding-bottom: 6px;
+    }
+
+    .day-col-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .day-date-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      min-width: 34px;
+    }
+
+    .day-weekday {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.65);
+      line-height: 1.15;
+    }
+
+    .day-number {
+      font-size: 23px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+      line-height: 1.1;
+      margin-top: 1px;
+    }
+
+    .today-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.92);
+      white-space: nowrap;
+      margin-top: 10px;
+    }
+
+    .today-pill-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-blue);
+      box-shadow: 0 0 8px rgba(78, 168, 255, 0.75);
+      flex-shrink: 0;
+    }
+
+    /* Colonne Événements */
+    .events-col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 16px;
+      align-items: center;
+      min-height: 36px;
+    }
+
+    .events-col.single-event {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .event-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    .event-item.is-past {
+      opacity: 0.55;
+    }
+
+    .event-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.72);
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .event-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: var(--accent-blue);
+    }
+
+    .event-item.is-past .event-dot {
+      background: #8e9aaf !important;
+      box-shadow: none !important;
+    }
+
+    .event-title {
+      font-size: 14.5px;
+      font-weight: 500;
+      color: #ffffff;
+      line-height: 1.25;
+      padding-left: 13px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .event-item.is-past .event-title {
+      color: rgba(255, 255, 255, 0.88);
+    }
+
+    .more-events-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.78);
+      background: rgba(255, 255, 255, 0.10);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      width: fit-content;
+      margin-left: 13px;
+      margin-top: 2px;
+    }
+
+    /* Tiroir de Réglages Glassmorphism */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    .drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .settings-drawer {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      bottom: 16px;
+      width: min(400px, calc(100vw - 32px));
+      z-index: 60;
+      border-radius: 28px;
+      background: rgba(22, 28, 42, 0.76);
+      backdrop-filter: blur(36px) saturate(145%);
+      -webkit-backdrop-filter: blur(36px) saturate(145%);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      transform: translateX(calc(100% + 28px));
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow: hidden;
+    }
+
+    .settings-drawer.open {
+      transform: translateX(0);
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 22px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .drawer-header h2 {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .drawer-close {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+
+    .drawer-close:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .drawer-body::-webkit-scrollbar {
+      width: 5px;
+    }
+    .drawer-body::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+    }
+
+    .settings-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+    }
+
+    .settings-section:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: rgba(255, 255, 255, 0.55);
+    }
+
+    .field-label {
+      font-size: 12.5px;
+      color: rgba(255, 255, 255, 0.85);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .input-control,
+    .select-control {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.07);
+      color: #fff;
+      font-family: inherit;
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .input-control::placeholder {
+      color: rgba(255, 255, 255, 0.38);
+    }
+
+    .input-control:focus,
+    .select-control:focus {
+      border-color: var(--accent-blue);
+      background: rgba(255, 255, 255, 0.11);
+    }
+
+    .select-control option {
+      background: #1a2233;
+      color: #fff;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      padding: 8px 13px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.10);
+      color: #fff;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .btn-primary {
+      background: rgba(78, 168, 255, 0.28);
+      border-color: rgba(78, 168, 255, 0.55);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: rgba(78, 168, 255, 0.42);
+    }
+
+    .btn-subtle {
+      background: transparent;
+      border-color: rgba(255, 255, 255, 0.14);
+      color: rgba(255, 255, 255, 0.72);
+    }
+
+    .btn-subtle:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .status-box {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      font-size: 12px;
+      line-height: 1.4;
+      color: rgba(255, 255, 255, 0.78);
+    }
+
+    .status-box.error {
+      background: rgba(255, 69, 58, 0.14);
+      border-color: rgba(255, 69, 58, 0.36);
+      color: #ffb4af;
+    }
+
+    .status-box.success {
+      background: rgba(50, 215, 75, 0.12);
+      border-color: rgba(50, 215, 75, 0.32);
+      color: #b7f5c0;
+    }
+
+    .hint-text {
+      font-size: 11px;
+      line-height: 1.4;
+      color: rgba(255, 255, 255, 0.5);
+    }
+
+    .range-control {
+      width: 100%;
+      accent-color: var(--accent-blue);
+      cursor: pointer;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: rgba(255, 255, 255, 0.86);
+      cursor: pointer;
+      gap: 12px;
+    }
+
+    .toggle-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent-blue);
+      cursor: pointer;
+    }
+
+    .file-input-hidden {
+      display: none;
+    }
+
+    /* Responsive mobile */
+    @media (max-width: 520px) {
+      .calendar-card {
+        border-radius: 30px;
+        padding: 22px 20px 18px;
+      }
+
+      .day-row {
+        grid-template-columns: 124px 1fr;
+        min-height: 58px;
+      }
+
+      .events-col {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+      }
+
+      .header-title {
+        font-size: 18px;
+      }
+
+      .header-date {
+        font-size: 13px;
+      }
+
+      .today-pill {
+        padding: 3px 8px;
+        font-size: 10.5px;
+      }
+    }
+  </style>
+</head>
+<body data-theme="aurore">
+  <!-- Fond ambiant flouté -->
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <!-- Bouton discret Réglages -->
+  <button
+    type="button"
+    id="settingsBtn"
+    class="settings-trigger"
+    aria-label="Ouvrir les réglages"
+    title="Réglages et synchronisation"
+  >
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"></circle>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.42 1.09H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+    </svg>
+  </button>
+
+  <!-- Widget principal -->
+  <main class="widget-wrapper">
+    <section class="calendar-card" id="calendarCard" aria-label="Agenda de la semaine à venir">
+      <header class="card-header">
+        <div class="header-left">
+          <div class="ios-cal-icon" aria-hidden="true">
+            <div class="ios-cal-icon-top"></div>
+            <div class="ios-cal-icon-day" id="iconDayNumber">18</div>
+          </div>
+          <div class="header-titles">
+            <span class="header-eyebrow">Calendrier</span>
+            <h1 class="header-title">Semaine à venir</h1>
+          </div>
+        </div>
+        <div class="header-date" id="headerShortDate">Ven. 18 déc.</div>
+      </header>
+
+      <div class="days-list" id="daysList"></div>
+    </section>
+  </main>
+
+  <!-- Voile et Tiroir de réglages -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="settings-drawer" id="settingsDrawer" aria-label="Réglages du widget" aria-hidden="true">
+    <div class="drawer-header">
+      <h2>Réglages de l'agenda</h2>
+      <button type="button" class="drawer-close" id="closeDrawerBtn" aria-label="Fermer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- Statut de synchronisation -->
+      <div class="settings-section">
+        <div class="section-title">État de la source</div>
+        <div class="status-box" id="syncStatusBox">Mode aperçu — aucune source en direct connectée.</div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="refreshNowBtn">Actualiser maintenant</button>
+          <button type="button" class="btn btn-subtle" id="resetPreviewBtn">Revenir à l'aperçu</button>
+        </div>
+      </div>
+
+      <!-- 1. Source Google Apps Script JSON -->
+      <div class="settings-section">
+        <div class="section-title">1. Flux JSON Google Apps Script (Recommandé)</div>
+        <label class="field-label" for="appsScriptUrl">URL privée de la Web App</label>
+        <input
+          type="url"
+          id="appsScriptUrl"
+          class="input-control"
+          placeholder="https://script.google.com/macros/s/.../exec"
+        >
+        <p class="hint-text">Permet de lire tous vos agendas Google en direct sans blocage CORS.</p>
+        <button type="button" class="btn btn-primary" id="saveAppsScriptBtn">Connecter ce flux JSON</button>
+      </div>
+
+      <!-- 2. Source iCal (.ics) -->
+      <div class="settings-section">
+        <div class="section-title">2. Lien iCal (.ics) ou fichier local</div>
+        <label class="field-label" for="icalUrl">URL secrète iCal (.ics)</label>
+        <input
+          type="url"
+          id="icalUrl"
+          class="input-control"
+          placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
+        >
+        <label class="field-label" for="corsProxy">Préfixe proxy CORS (optionnel)</label>
+        <input
+          type="url"
+          id="corsProxy"
+          class="input-control"
+          placeholder="Ex. https://corsproxy.io/?"
+        >
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="saveIcalBtn">Connecter le lien iCal</button>
+          <button type="button" class="btn" id="importIcsTriggerBtn">Importer un .ics</button>
+          <input type="file" id="icsFileInput" class="file-input-hidden" accept=".ics,text/calendar">
+        </div>
+      </div>
+
+      <!-- 3. Fréquence d'actualisation -->
+      <div class="settings-section">
+        <div class="section-title">Actualisation automatique</div>
+        <label class="field-label" for="refreshIntervalSelect">Intervalle de vérification</label>
+        <select id="refreshIntervalSelect" class="select-control">
+          <option value="5">Toutes les 5 min</option>
+          <option value="15">Toutes les 15 min</option>
+          <option value="30">Toutes les 30 min</option>
+          <option value="60">Toutes les 1 h</option>
+        </select>
+      </div>
+
+      <!-- 4. Apparence -->
+      <div class="settings-section">
+        <div class="section-title">Apparence</div>
+        <label class="field-label" for="themeSelect">Thème de fond</label>
+        <select id="themeSelect" class="select-control">
+          <option value="aurore">Aurore (défaut)</option>
+          <option value="nuit">Nuit profonde</option>
+          <option value="bordeaux">Noir / Bordeaux</option>
+          <option value="transparent">Transparent (bureau / iframe)</option>
+        </select>
+
+        <label class="field-label" for="blurRange">
+          <span>Intensité du flou</span>
+          <span id="blurValueLabel">28px</span>
+        </label>
+        <input type="range" id="blurRange" class="range-control" min="8" max="48" step="1" value="28">
+
+        <label class="field-label" for="opacityRange">
+          <span>Transparence du verre</span>
+          <span id="opacityValueLabel">10%</span>
+        </label>
+        <input type="range" id="opacityRange" class="range-control" min="4" max="28" step="1" value="10">
+
+        <label class="toggle-row">
+          <span>Masquer les événements passés</span>
+          <input type="checkbox" id="hidePastToggle">
+        </label>
+
+        <label class="toggle-row">
+          <span>Utiliser les couleurs par agenda</span>
+          <input type="checkbox" id="useCalendarColorsToggle" checked>
+        </label>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const STORAGE_KEY = "ios_glass_agenda_settings_v1";
+      const LOCAL_ICS_KEY = "ios_glass_agenda_local_ics_events_v1";
+
+      const WEEKDAYS_SHORT = ["DIM", "LUN", "MAR", "MER", "JEU", "VEN", "SAM"];
+      const WEEKDAYS_TITLE = ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."];
+      const MONTHS_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+
+      // Données initiales préchargées (mode aperçu)
+      const PREVIEW_EVENTS = [
+        {
+          id: "preview-1",
+          title: "Déménagement",
+          calendar: "Déménagement",
+          color: "#8e9aaf",
+          start: "2026-12-18T09:00:00",
+          end: "2026-12-18T11:00:00",
+          allDay: false
+        },
+        {
+          id: "preview-2",
+          title: "Ophtalmo",
+          calendar: "Principal",
+          color: "#4ea8ff",
+          start: "2026-12-21T12:00:00",
+          end: "2026-12-21T13:00:00",
+          allDay: false
+        }
+      ];
+
+      const DEFAULT_SETTINGS = {
+        sourceType: "preview", // "preview" | "apps_script" | "ical_url" | "ical_file"
+        appsScriptUrl: "",
+        icalUrl: "",
+        corsProxy: "",
+        refreshMinutes: 15,
+        theme: "aurore",
+        blur: 28,
+        glassOpacity: 10,
+        hidePast: false,
+        useCalendarColors: true,
+        lastSyncIso: null,
+        lastFileName: ""
+      };
+
+      let settings = loadSettings();
+      let currentEvents = [];
+      let refreshTimerId = null;
+      let clockTimerId = null;
+      let lastRenderedDayKey = getDayKey(new Date());
+
+      // Prise en charge du paramètre URL ?bg=transparent
+      const urlParams = new URLSearchParams(window.location.search);
+      const forceTransparentBg = urlParams.get("bg") === "transparent";
+
+      // Références DOM
+      const dom = {
+        settingsBtn: document.getElementById("settingsBtn"),
+        closeDrawerBtn: document.getElementById("closeDrawerBtn"),
+        drawerBackdrop: document.getElementById("drawerBackdrop"),
+        settingsDrawer: document.getElementById("settingsDrawer"),
+        iconDayNumber: document.getElementById("iconDayNumber"),
+        headerShortDate: document.getElementById("headerShortDate"),
+        daysList: document.getElementById("daysList"),
+        syncStatusBox: document.getElementById("syncStatusBox"),
+        refreshNowBtn: document.getElementById("refreshNowBtn"),
+        resetPreviewBtn: document.getElementById("resetPreviewBtn"),
+        appsScriptUrl: document.getElementById("appsScriptUrl"),
+        saveAppsScriptBtn: document.getElementById("saveAppsScriptBtn"),
+        icalUrl: document.getElementById("icalUrl"),
+        corsProxy: document.getElementById("corsProxy"),
+        saveIcalBtn: document.getElementById("saveIcalBtn"),
+        importIcsTriggerBtn: document.getElementById("importIcsTriggerBtn"),
+        icsFileInput: document.getElementById("icsFileInput"),
+        refreshIntervalSelect: document.getElementById("refreshIntervalSelect"),
+        themeSelect: document.getElementById("themeSelect"),
+        blurRange: document.getElementById("blurRange"),
+        blurValueLabel: document.getElementById("blurValueLabel"),
+        opacityRange: document.getElementById("opacityRange"),
+        opacityValueLabel: document.getElementById("opacityValueLabel"),
+        hidePastToggle: document.getElementById("hidePastToggle"),
+        useCalendarColorsToggle: document.getElementById("useCalendarColorsToggle")
+      };
+
+      /* ---------- Utilitaires de dates ---------- */
+      function pad2(n) {
+        return String(n).padStart(2, "0");
+      }
+
+      function getDayKey(date) {
+        return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+      }
+
+      function startOfDay(date) {
+        return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
+      }
+
+      function addDays(date, days) {
+        const d = new Date(date);
+        d.setDate(d.getDate() + days);
+        return d;
+      }
+
+      function formatTimeRange(ev) {
+        if (ev.allDay) return "Journée";
+        const s = `${pad2(ev.startDate.getHours())}:${pad2(ev.startDate.getMinutes())}`;
+        if (!ev.endDate) return s;
+        const e = `${pad2(ev.endDate.getHours())}:${pad2(ev.endDate.getMinutes())}`;
+        return `${s} – ${e}`;
+      }
+
+      function formatSyncTime(iso) {
+        if (!iso) return "";
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return "";
+        return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+      }
+
+      function normalizeEvent(raw) {
+        const startDate = raw.start instanceof Date ? raw.start : new Date(raw.start);
+        const endDate = raw.end ? (raw.end instanceof Date ? raw.end : new Date(raw.end)) : new Date(startDate.getTime() + 3600000);
+        return {
+          id: raw.id || Math.random().toString(36).slice(2),
+          title: (raw.title || "Sans titre").trim(),
+          calendar: raw.calendar || "Agenda",
+          color: raw.color || "#4ea8ff",
+          startDate,
+          endDate,
+          allDay: Boolean(raw.allDay)
+        };
+      }
+
+      /* ---------- Sauvegarde / Chargement réglages ---------- */
+      function loadSettings() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+          return { ...DEFAULT_SETTINGS, ...saved };
+        } catch {
+          return { ...DEFAULT_SETTINGS };
+        }
+      }
+
+      function saveSettings() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+        } catch {
+          // Ignore quota errors
+        }
+      }
+
+      function applyAppearance() {
+        const activeTheme = forceTransparentBg ? "transparent" : settings.theme;
+        document.body.setAttribute("data-theme", activeTheme);
+        document.documentElement.style.setProperty("--glass-blur", `${settings.blur}px`);
+        document.documentElement.style.setProperty("--glass-bg-opacity", (settings.glassOpacity / 100).toFixed(2));
+        dom.blurValueLabel.textContent = `${settings.blur}px`;
+        dom.opacityValueLabel.textContent = `${settings.glassOpacity}%`;
+      }
+
+      function syncInputsFromSettings() {
+        dom.appsScriptUrl.value = settings.appsScriptUrl;
+        dom.icalUrl.value = settings.icalUrl;
+        dom.corsProxy.value = settings.corsProxy;
+        dom.refreshIntervalSelect.value = String(settings.refreshMinutes);
+        dom.themeSelect.value = settings.theme;
+        dom.blurRange.value = String(settings.blur);
+        dom.opacityRange.value = String(settings.glassOpacity);
+        dom.hidePastToggle.checked = settings.hidePast;
+        dom.useCalendarColorsToggle.checked = settings.useCalendarColors;
+      }
+
+      function setStatus(message, type = "neutral") {
+        dom.syncStatusBox.textContent = message;
+        dom.syncStatusBox.className = "status-box" + (type === "error" ? " error" : type === "success" ? " success" : "");
+      }
+
+      /* ---------- Parseur iCal (.ics) autonome ---------- */
+      function unfoldIcsLines(text) {
+        return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n[ \t]/g, "");
+      }
+
+      function unescapeIcsText(str) {
+        return (str || "")
+          .replace(/\\n/gi, " ")
+          .replace(/\\,/g, ",")
+          .replace(/\\;/g, ";")
+          .replace(/\\\\/g, "\\")
+          .trim();
+      }
+
+      function parseIcsDate(val, params = "") {
+        const isDateOnly = /VALUE=DATE/i.test(params) || /^\d{8}$/.test(val);
+        if (isDateOnly) {
+          const y = parseInt(val.slice(0, 4), 10);
+          const m = parseInt(val.slice(4, 6), 10) - 1;
+          const d = parseInt(val.slice(6, 8), 10);
+          return { date: new Date(y, m, d, 0, 0, 0, 0), allDay: true };
+        }
+        const match = val.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/);
+        if (!match) return { date: new Date(val), allDay: false };
+        const [, y, mo, d, h, mi, s, z] = match;
+        if (z === "Z") {
+          return {
+            date: new Date(Date.UTC(+y, +mo - 1, +d, +h, +mi, +s)),
+            allDay: false
+          };
+        }
+        return {
+          date: new Date(+y, +mo - 1, +d, +h, +mi, +s),
+          allDay: false
+        };
+      }
+
+      function parseRRule(ruleStr) {
+        const rule = {};
+        if (!ruleStr) return rule;
+        ruleStr.split(";").forEach((part) => {
+          const [k, v] = part.split("=");
+          if (k && v) rule[k.toUpperCase()] = v.toUpperCase();
+        });
+        return rule;
+      }
+
+      function expandRecurringEvent(baseEv, rruleStr, windowStart, windowEnd) {
+        const rule = parseRRule(rruleStr);
+        const freq = rule.FREQ;
+        if (!freq) return [baseEv];
+
+        const interval = Math.max(1, parseInt(rule.INTERVAL || "1", 10));
+        const countLimit = rule.COUNT ? parseInt(rule.COUNT, 10) : Infinity;
+        let untilDate = null;
+        if (rule.UNTIL) {
+          untilDate = parseIcsDate(rule.UNTIL).date;
+        }
+
+        const durationMs = baseEv.endDate ? baseEv.endDate.getTime() - baseEv.startDate.getTime() : 3600000;
+        const occurrences = [];
+        let cursor = new Date(baseEv.startDate.getTime());
+        let generated = 0;
+        const maxIterations = 500;
+
+        while (generated < countLimit && generated < maxIterations) {
+          if (untilDate && cursor > untilDate) break;
+          if (cursor > windowEnd) break;
+
+          const occEnd = new Date(cursor.getTime() + durationMs);
+          if (occEnd >= windowStart && cursor <= windowEnd) {
+            occurrences.push({
+              ...baseEv,
+              id: `${baseEv.id}_${generated}`,
+              startDate: new Date(cursor.getTime()),
+              endDate: occEnd
+            });
+          }
+
+          generated += 1;
+          if (freq === "DAILY") {
+            cursor.setDate(cursor.getDate() + interval);
+          } else if (freq === "WEEKLY") {
+            cursor.setDate(cursor.getDate() + 7 * interval);
+          } else if (freq === "MONTHLY") {
+            cursor.setMonth(cursor.getMonth() + interval);
+          } else if (freq === "YEARLY") {
+            cursor.setFullYear(cursor.getFullYear() + interval);
+          } else {
+            break;
+          }
+        }
+
+        return occurrences;
+      }
+
+      function parseIcsToEvents(icsText, calendarName = "iCal") {
+        const lines = unfoldIcsLines(icsText).split("\n");
+        const now = new Date();
+        const windowStart = startOfDay(now);
+        const windowEnd = addDays(windowStart, 8);
+
+        let inEvent = false;
+        let current = {};
+        const events = [];
+
+        for (const line of lines) {
+          if (line === "BEGIN:VEVENT") {
+            inEvent = true;
+            current = {};
+            continue;
+          }
+          if (line === "END:VEVENT") {
+            inEvent = false;
+            if (current.dtstart && current.summary) {
+              const startParsed = parseIcsDate(current.dtstart.value, current.dtstart.params);
+              const endParsed = current.dtend
+                ? parseIcsDate(current.dtend.value, current.dtend.params)
+                : { date: new Date(startParsed.date.getTime() + (startParsed.allDay ? 86400000 : 3600000)), allDay: startParsed.allDay };
+
+              const baseEv = {
+                id: current.uid || Math.random().toString(36).slice(2),
+                title: unescapeIcsText(current.summary),
+                calendar: calendarName,
+                color: "#4ea8ff",
+                startDate: startParsed.date,
+                endDate: endParsed.date,
+                allDay: startParsed.allDay
+              };
+
+              if (current.rrule) {
+                events.push(...expandRecurringEvent(baseEv, current.rrule, windowStart, windowEnd));
+              } else {
+                events.push(baseEv);
+              }
+            }
+            continue;
+          }
+          if (!inEvent) continue;
+
+          const colonIdx = line.indexOf(":");
+          if (colonIdx === -1) continue;
+          const left = line.slice(0, colonIdx);
+          const value = line.slice(colonIdx + 1).trim();
+          const semiIdx = left.indexOf(";");
+          const propName = (semiIdx === -1 ? left : left.slice(0, semiIdx)).toUpperCase();
+          const params = semiIdx === -1 ? "" : left.slice(semiIdx + 1);
+
+          if (propName === "SUMMARY") current.summary = value;
+          else if (propName === "UID") current.uid = value;
+          else if (propName === "DTSTART") current.dtstart = { value, params };
+          else if (propName === "DTEND") current.dtend = { value, params };
+          else if (propName === "RRULE") current.rrule = value;
+        }
+
+        return events;
+      }
+
+      /* ---------- Chargement des données ---------- */
+      async function loadFromSource(showFeedback = true) {
+        if (settings.sourceType === "preview") {
+          currentEvents = PREVIEW_EVENTS.map(normalizeEvent);
+          setStatus("Mode aperçu — aucune source en direct connectée.");
+          render();
+          return;
+        }
+
+        if (settings.sourceType === "ical_file") {
+          try {
+            const raw = JSON.parse(localStorage.getItem(LOCAL_ICS_KEY) || "[]");
+            currentEvents = raw.map(normalizeEvent);
+            const label = settings.lastFileName ? `Fichier local : ${settings.lastFileName}` : "Fichier .ics local importé";
+            setStatus(`${label} (${currentEvents.length} événements).`, "success");
+          } catch {
+            currentEvents = [];
+            setStatus("Impossible de relire le fichier .ics local.", "error");
+          }
+          render();
+          return;
+        }
+
+        if (settings.sourceType === "apps_script") {
+          if (!settings.appsScriptUrl) {
+            setStatus("Veuillez saisir l'URL de votre Web App Google Apps Script.", "error");
+            return;
+          }
+          if (showFeedback) setStatus("Synchronisation avec Google Apps Script...");
+          try {
+            const resp = await fetch(settings.appsScriptUrl, { cache: "no-store" });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const data = await resp.json();
+            const list = Array.isArray(data) ? data : Array.isArray(data.events) ? data.events : [];
+            currentEvents = list.map(normalizeEvent);
+            settings.lastSyncIso = new Date().toISOString();
+            saveSettings();
+            setStatus(`Synchronisé à ${formatSyncTime(settings.lastSyncIso)} (${currentEvents.length} événements).`, "success");
+            render();
+          } catch (err) {
+            setStatus(`Échec de synchronisation JSON (${err.message}). Vérifiez l'URL et l'accès public de la Web App.`, "error");
+          }
+          return;
+        }
+
+        if (settings.sourceType === "ical_url") {
+          if (!settings.icalUrl) {
+            setStatus("Veuillez saisir une URL iCal (.ics).", "error");
+            return;
+          }
+          if (showFeedback) setStatus("Synchronisation du flux iCal (.ics)...");
+          const targetUrl = settings.corsProxy
+            ? `${settings.corsProxy}${encodeURIComponent(settings.icalUrl)}`
+            : settings.icalUrl;
+          try {
+            const resp = await fetch(targetUrl, { cache: "no-store" });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const text = await resp.text();
+            if (!text.includes("BEGIN:VCALENDAR")) {
+              throw new Error("Format iCal invalide");
+            }
+            currentEvents = parseIcsToEvents(text, "Google Agenda");
+            settings.lastSyncIso = new Date().toISOString();
+            saveSettings();
+            setStatus(`Flux iCal synchronisé à ${formatSyncTime(settings.lastSyncIso)} (${currentEvents.length} événements).`, "success");
+            render();
+          } catch (err) {
+            setStatus(`Erreur réseau/CORS iCal (${err.message}). Ajoutez un proxy CORS ou utilisez Google Apps Script.`, "error");
+          }
+        }
+      }
+
+      /* ---------- Rendu du Widget ---------- */
+      function render() {
+        const now = new Date();
+        const todayStart = startOfDay(now);
+        lastRenderedDayKey = getDayKey(now);
+
+        // En-tête
+        dom.iconDayNumber.textContent = String(now.getDate());
+        dom.headerShortDate.textContent = `${WEEKDAYS_TITLE[now.getDay()]} ${now.getDate()} ${MONTHS_SHORT[now.getMonth()]}`;
+
+        // 7 prochains jours
+        dom.daysList.innerHTML = "";
+        for (let i = 0; i < 7; i++) {
+          const dayDate = addDays(todayStart, i);
+          const dayEnd = addDays(dayDate, 1);
+          const isToday = i === 0;
+
+          // Filtrer les événements de ce jour
+          let dayEvents = currentEvents.filter((ev) => {
+            if (!ev.startDate || isNaN(ev.startDate.getTime())) return false;
+            if (ev.allDay) {
+              return ev.startDate < dayEnd && ev.endDate > dayDate;
+            }
+            return ev.startDate >= dayDate && ev.startDate < dayEnd;
+          });
+
+          // Tri chronologique (journée entière en premier)
+          dayEvents.sort((a, b) => {
+            if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
+            return a.startDate.getTime() - b.startDate.getTime();
+          });
+
+          if (settings.hidePast) {
+            dayEvents = dayEvents.filter((ev) => {
+              if (ev.allDay) return ev.endDate > now;
+              return ev.endDate > now;
+            });
+          }
+
+          const row = document.createElement("div");
+          row.className = "day-row";
+
+          const leftCol = document.createElement("div");
+          leftCol.className = "day-col-left";
+
+          const dateStack = document.createElement("div");
+          dateStack.className = "day-date-stack";
+
+          const wd = document.createElement("span");
+          wd.className = "day-weekday";
+          wd.textContent = WEEKDAYS_SHORT[dayDate.getDay()];
+
+          const num = document.createElement("span");
+          num.className = "day-number";
+          num.textContent = String(dayDate.getDate());
+
+          dateStack.appendChild(wd);
+          dateStack.appendChild(num);
+          leftCol.appendChild(dateStack);
+
+          if (isToday) {
+            const pill = document.createElement("span");
+            pill.className = "today-pill";
+            pill.innerHTML = `<span class="today-pill-dot"></span>Aujourd'hui`;
+            leftCol.appendChild(pill);
+          }
+
+          const eventsCol = document.createElement("div");
+          eventsCol.className = "events-col" + (dayEvents.length === 1 ? " single-event" : "");
+
+          const visibleEvents = dayEvents.slice(0, 2);
+          const hiddenCount = dayEvents.length - visibleEvents.length;
+
+          visibleEvents.forEach((ev, idx) => {
+            const isPast = ev.allDay ? ev.endDate <= now : ev.endDate <= now;
+            const item = document.createElement("div");
+            item.className = "event-item" + (isPast ? " is-past" : "");
+
+            const dotColor = settings.useCalendarColors ? ev.color : "#4ea8ff";
+            const meta = document.createElement("div");
+            meta.className = "event-meta";
+
+            const dot = document.createElement("span");
+            dot.className = "event-dot";
+            if (!isPast) {
+              dot.style.background = dotColor;
+              dot.style.boxShadow = `0 0 7px ${dotColor}99`;
+            }
+
+            const timeSpan = document.createElement("span");
+            timeSpan.textContent = formatTimeRange(ev);
+
+            meta.appendChild(dot);
+            meta.appendChild(timeSpan);
+
+            const title = document.createElement("div");
+            title.className = "event-title";
+            title.textContent = ev.title;
+            title.title = `${ev.title} (${formatTimeRange(ev)})`;
+
+            item.appendChild(meta);
+            item.appendChild(title);
+
+            if (idx === visibleEvents.length - 1 && hiddenCount > 0) {
+              const badge = document.createElement("span");
+              badge.className = "more-events-badge";
+              badge.textContent = `+${hiddenCount}`;
+              item.appendChild(badge);
+            }
+
+            eventsCol.appendChild(item);
+          });
+
+          row.appendChild(leftCol);
+          row.appendChild(eventsCol);
+          dom.daysList.appendChild(row);
+        }
+      }
+
+      /* ---------- Timers ---------- */
+      function setupTimers() {
+        if (refreshTimerId) clearInterval(refreshTimerId);
+        const intervalMs = Math.max(5, Number(settings.refreshMinutes) || 15) * 60 * 1000;
+        refreshTimerId = setInterval(() => {
+          if (settings.sourceType === "apps_script" || settings.sourceType === "ical_url") {
+            loadFromSource(false);
+          }
+        }, intervalMs);
+
+        if (clockTimerId) clearInterval(clockTimerId);
+        clockTimerId = setInterval(() => {
+          const currentDayKey = getDayKey(new Date());
+          if (currentDayKey !== lastRenderedDayKey || currentEvents.length > 0) {
+            render();
+          }
+        }, 60 * 1000);
+      }
+
+      /* ---------- Gestion du Tiroir Réglages ---------- */
+      function openDrawer() {
+        dom.settingsDrawer.classList.add("open");
+        dom.drawerBackdrop.classList.add("open");
+        dom.settingsBtn.classList.add("active");
+        dom.settingsDrawer.setAttribute("aria-hidden", "false");
+      }
+
+      function closeDrawer() {
+        dom.settingsDrawer.classList.remove("open");
+        dom.drawerBackdrop.classList.remove("open");
+        dom.settingsBtn.classList.remove("active");
+        dom.settingsDrawer.setAttribute("aria-hidden", "true");
+      }
+
+      dom.settingsBtn.addEventListener("click", () => {
+        if (dom.settingsDrawer.classList.contains("open")) closeDrawer();
+        else openDrawer();
+      });
+      dom.closeDrawerBtn.addEventListener("click", closeDrawer);
+      dom.drawerBackdrop.addEventListener("click", closeDrawer);
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeDrawer();
+      });
+
+      dom.refreshNowBtn.addEventListener("click", () => loadFromSource(true));
+
+      dom.resetPreviewBtn.addEventListener("click", () => {
+        settings.sourceType = "preview";
+        saveSettings();
+        loadFromSource(true);
+      });
+
+      dom.saveAppsScriptBtn.addEventListener("click", () => {
+        const url = dom.appsScriptUrl.value.trim();
+        if (!url) {
+          setStatus("Veuillez coller l'URL de votre Web App Google Apps Script.", "error");
+          return;
+        }
+        settings.appsScriptUrl = url;
+        settings.sourceType = "apps_script";
+        saveSettings();
+        setupTimers();
+        loadFromSource(true);
+      });
+
+      dom.saveIcalBtn.addEventListener("click", () => {
+        const url = dom.icalUrl.value.trim();
+        if (!url) {
+          setStatus("Veuillez coller une URL iCal (.ics).", "error");
+          return;
+        }
+        settings.icalUrl = url;
+        settings.corsProxy = dom.corsProxy.value.trim();
+        settings.sourceType = "ical_url";
+        saveSettings();
+        setupTimers();
+        loadFromSource(true);
+      });
+
+      dom.importIcsTriggerBtn.addEventListener("click", () => {
+        dom.icsFileInput.click();
+      });
+
+      dom.icsFileInput.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = parseIcsToEvents(String(reader.result || ""), file.name.replace(/\.ics$/i, ""));
+            localStorage.setItem(
+              LOCAL_ICS_KEY,
+              JSON.stringify(
+                parsed.map((ev) => ({
+                  ...ev,
+                  start: ev.startDate.toISOString(),
+                  end: ev.endDate.toISOString()
+                }))
+              )
+            );
+            settings.sourceType = "ical_file";
+            settings.lastFileName = file.name;
+            saveSettings();
+            loadFromSource(true);
+          } catch {
+            setStatus("Erreur lors de la lecture du fichier .ics.", "error");
+          }
+        };
+        reader.readAsText(file, "UTF-8");
+        dom.icsFileInput.value = "";
+      });
+
+      dom.refreshIntervalSelect.addEventListener("change", () => {
+        settings.refreshMinutes = parseInt(dom.refreshIntervalSelect.value, 10) || 15;
+        saveSettings();
+        setupTimers();
+      });
+
+      dom.themeSelect.addEventListener("change", () => {
+        settings.theme = dom.themeSelect.value;
+        saveSettings();
+        applyAppearance();
+      });
+
+      dom.blurRange.addEventListener("input", () => {
+        settings.blur = parseInt(dom.blurRange.value, 10) || 28;
+        saveSettings();
+        applyAppearance();
+      });
+
+      dom.opacityRange.addEventListener("input", () => {
+        settings.glassOpacity = parseInt(dom.opacityRange.value, 10) || 10;
+        saveSettings();
+        applyAppearance();
+      });
+
+      dom.hidePastToggle.addEventListener("change", () => {
+        settings.hidePast = dom.hidePastToggle.checked;
+        saveSettings();
+        render();
+      });
+
+      dom.useCalendarColorsToggle.addEventListener("change", () => {
+        settings.useCalendarColors = dom.useCalendarColorsToggle.checked;
+        saveSettings();
+        render();
+      });
+
+      /* ---------- Initialisation ---------- */
+      applyAppearance();
+      syncInputsFromSettings();
+      loadFromSource(false);
+      setupTimers();
+    })();
+  </script>
+</body>
+</html>
